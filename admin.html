@@ -1,0 +1,350 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إدارة الشهادات التجريبية</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;padding:15px;
+  font-family:Tahoma,Arial;
+  background:#edf2f1;color:#263b39
+}
+.container{max-width:850px;margin:auto}
+header{
+  background:#08766d;color:white;
+  padding:22px;border-radius:12px;
+  text-align:center;margin-bottom:18px
+}
+.notice{
+  background:#fff0f0;color:#a00020;
+  padding:12px;border-radius:8px;
+  text-align:center;margin-bottom:15px
+}
+.panel{
+  background:white;padding:18px;
+  border-radius:12px;margin-bottom:16px;
+  box-shadow:0 2px 9px #0001
+}
+h3{color:#08766d;margin-top:0}
+label{display:block;margin:12px 0 6px}
+input{
+  width:100%;padding:12px;
+  border:1px solid #ccc;border-radius:7px;
+  font-size:16px
+}
+button{
+  padding:11px 15px;border:0;
+  border-radius:7px;cursor:pointer;
+  font-size:14px;margin:5px 2px
+}
+.primary{background:#08766d;color:white}
+.edit{background:#e6a52e;color:white}
+.delete{background:#c93636;color:white}
+.secondary{background:#e5eeee;color:#244}
+.record{
+  border:1px solid #ddd;
+  padding:13px;border-radius:9px;
+  margin:10px 0
+}
+.record strong{color:#08766d}
+#qr{
+  text-align:center;margin:15px auto
+}
+#qr img,#qr canvas{
+  max-width:100%;height:auto
+}
+.hidden{display:none}
+.stats{
+  display:flex;gap:10px;
+  flex-wrap:wrap;margin-bottom:15px
+}
+.stat{
+  background:white;padding:15px;
+  border-radius:9px;flex:1;min-width:120px;
+  text-align:center
+}
+.stat b{display:block;font-size:24px;color:#08766d}
+small{color:#666;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+<h2>لوحة إدارة الشهادات</h2>
+<p>نظام تدريبي مستقل - غير حكومي</p>
+</header>
+
+<div class="notice">
+هذه لوحة تجريبية وليست تابعة لمنصة بلدي
+</div>
+
+<div class="stats">
+<div class="stat">
+<b id="total">0</b>
+<small>إجمالي السجلات على هذا الجهاز</small>
+</div>
+<div class="stat">
+<b id="shown">0</b>
+<small>نتائج البحث</small>
+</div>
+</div>
+
+<section class="panel">
+<h3 id="formTitle">إضافة شهادة تجريبية</h3>
+
+<form id="certForm">
+<input type="hidden" id="editId">
+
+<label>الاسم التجريبي</label>
+<input id="name" required maxlength="70"
+placeholder="مثال: أحمد محمد عبدالله">
+
+<label>الجنسية (مثال تجريبي)</label>
+<input id="nationality" required maxlength="40"
+placeholder="مثال تجريبي">
+
+<label>المهنة</label>
+<input id="job" required maxlength="40"
+placeholder="مثال: سائق">
+
+<label>تاريخ الإصدار</label>
+<input id="issue" type="date" required>
+
+<label>تاريخ الانتهاء</label>
+<input id="expiry" type="date" required>
+
+<br>
+<button class="primary" type="submit" id="saveBtn">
+حفظ الشهادة
+</button>
+<button class="secondary" type="reset"
+onclick="resetForm()">تفريغ الحقول</button>
+</form>
+</section>
+
+<section class="panel">
+<h3>البحث عن شهادة</h3>
+<input id="search" placeholder="ابحث بالاسم أو رقم الشهادة..."
+oninput="render()">
+<div id="records"></div>
+</section>
+
+<section class="panel hidden" id="qrPanel">
+<h3>باركود الشهادة التجريبية</h3>
+<div id="qr"></div>
+<p id="qrId"></p>
+<p><small id="qrLink"></small></p>
+<button class="primary" onclick="downloadQR()">
+تنزيل صورة الباركود
+</button>
+<button class="secondary" onclick="copyQRLink()">
+نسخ رابط التحقق
+</button>
+<button class="secondary" onclick="closeQR()">
+إغلاق
+</button>
+</section>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const KEY = "demo_certificates_v1";
+let currentQR = "";
+
+function load(){
+  try {
+    return JSON.parse(localStorage.getItem(KEY) || "[]");
+  } catch(e) {
+    return [];
+  }
+}
+
+function store(data){
+  localStorage.setItem(KEY,JSON.stringify(data));
+}
+
+function safeText(value){
+  return String(value || "");
+}
+
+function render(){
+  const data=load();
+  const q=document.getElementById("search").value
+    .trim().toLowerCase();
+
+  const filtered=data.filter(c =>
+    [c.id,c.name,c.job,c.nationality]
+    .some(v=>safeText(v).toLowerCase().includes(q))
+  );
+
+  document.getElementById("total").textContent=data.length;
+  document.getElementById("shown").textContent=filtered.length;
+
+  const area=document.getElementById("records");
+  area.replaceChildren();
+
+  if(!filtered.length){
+    area.textContent="لا توجد سجلات مطابقة.";
+    return;
+  }
+
+  filtered.forEach(c=>{
+    const box=document.createElement("div");
+    box.className="record";
+
+    const title=document.createElement("strong");
+    title.textContent=c.name;
+
+    const info=document.createElement("p");
+    info.textContent="رقم السجل: "+c.id+
+      " | المهنة: "+c.job;
+
+    const edit=document.createElement("button");
+    edit.className="edit";
+    edit.textContent="تعديل";
+    edit.onclick=()=>editRecord(c.id);
+
+    const del=document.createElement("button");
+    del.className="delete";
+    del.textContent="حذف";
+    del.onclick=()=>deleteRecord(c.id);
+
+    const qr=document.createElement("button");
+    qr.className="primary";
+    qr.textContent="إنشاء الباركود";
+    qr.onclick=()=>makeQR(c);
+
+    box.append(title,info,edit,del,qr);
+    area.appendChild(box);
+  });
+}
+
+document.getElementById("certForm")
+.addEventListener("submit",function(e){
+  e.preventDefault();
+
+  const editId=document.getElementById("editId").value;
+  const data=load();
+
+  const record={
+    id:editId || "DEMO-"+Date.now(),
+    name:document.getElementById("name").value.trim(),
+    nationality:document.getElementById("nationality").value.trim(),
+    job:document.getElementById("job").value.trim(),
+    issue:document.getElementById("issue").value,
+    expiry:document.getElementById("expiry").value
+  };
+
+  if(record.expiry < record.issue){
+    alert("تاريخ الانتهاء يجب ألا يسبق تاريخ الإصدار.");
+    return;
+  }
+
+  if(editId){
+    const i=data.findIndex(c=>c.id===editId);
+    if(i<0)return;
+    data[i]=record;
+  }else{
+    data.push(record);
+  }
+
+  store(data);
+  resetForm();
+  render();
+  alert("تم حفظ السجل التجريبي بنجاح.");
+});
+
+function editRecord(id){
+  const c=load().find(x=>x.id===id);
+  if(!c)return;
+
+  document.getElementById("editId").value=c.id;
+  document.getElementById("name").value=c.name;
+  document.getElementById("nationality").value=c.nationality;
+  document.getElementById("job").value=c.job;
+  document.getElementById("issue").value=c.issue;
+  document.getElementById("expiry").value=c.expiry;
+  document.getElementById("formTitle").textContent="تعديل سجل تجريبي";
+  document.getElementById("saveBtn").textContent="حفظ التعديلات";
+  window.scrollTo(0,0);
+}
+
+function deleteRecord(id){
+  if(!confirm("هل تريد حذف هذا السجل التجريبي؟"))return;
+  store(load().filter(c=>c.id!==id));
+  render();
+}
+
+function resetForm(){
+  document.getElementById("certForm").reset();
+  document.getElementById("editId").value="";
+  document.getElementById("formTitle").textContent="إضافة شهادة تجريبية";
+  document.getElementById("saveBtn").textContent="حفظ الشهادة";
+}
+
+function makeQR(c){
+  const url=new URL("index.html",location.href);
+  url.search=new URLSearchParams({
+    demo:"1",
+    id:c.id,
+    name:c.name,
+    nationality:c.nationality,
+    job:c.job,
+    issue:c.issue,
+    expiry:c.expiry
+  }).toString();
+
+  currentQR=url.href;
+  document.getElementById("qr").replaceChildren();
+  document.getElementById("qrId").textContent="رقم السجل: "+c.id;
+  document.getElementById("qrLink").textContent=currentQR;
+  document.getElementById("qrPanel").classList.remove("hidden");
+
+  if(typeof QRCode==="undefined"){
+    alert("تعذر تحميل مكتبة QR. تحقق من الإنترنت.");
+    return;
+  }
+
+  new QRCode(document.getElementById("qr"),{
+    text:currentQR,width:220,height:220,
+    correctLevel:QRCode.CorrectLevel.M
+  });
+  document.getElementById("qrPanel")
+    .scrollIntoView({behavior:"smooth"});
+}
+
+function downloadQR(){
+  const img=document.querySelector("#qr img");
+  const canvas=document.querySelector("#qr canvas");
+  const src=img ? img.src : canvas ? canvas.toDataURL() : null;
+  if(!src){alert("أنشئ الباركود أولاً.");return;}
+
+  const a=document.createElement("a");
+  a.href=src;
+  a.download="demo-QR.png";
+  a.click();
+}
+
+async function copyQRLink(){
+  if(!currentQR)return;
+  try{
+    await navigator.clipboard.writeText(currentQR);
+    alert("تم نسخ الرابط.");
+  }catch(e){
+    prompt("انسخ الرابط التالي:",currentQR);
+  }
+}
+
+function closeQR(){
+  document.getElementById("qrPanel").classList.add("hidden");
+}
+
+render();
+</script>
+</body>
+</html>
